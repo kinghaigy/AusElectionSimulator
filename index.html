@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preference Flow — Australian Election Simulator</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" data-tip-title="Preference Flow" data-tip="Simulates how preferences flow in an Australian single-member seat (House of Representatives) when voters follow — or ignore — each party's how-to-vote card.">
+      <span class="logo" aria-hidden="true">🗳️</span>
+      <div>
+        <h1>Preference Flow</h1>
+        <small>Australian preferential voting &amp; how-to-vote card simulator</small>
+      </div>
+    </div>
+    <nav class="topnav">
+      <button id="btn-about" class="ghost" data-tip="Read a short explanation of how Australian preferential voting works and how this simulator models it.">ℹ️ How it works</button>
+      <button id="btn-history" class="ghost" data-tip="Browse simulations you have saved in this browser. Replay any of them, or load their settings back into the editor.">🕘 History <span id="history-count" class="badge"></span></button>
+      <button id="btn-settings" class="ghost" data-tip="Global settings stored in this browser: party names (aliases), electorate size, animation speed and counting options.">⚙️ Settings</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ SETUP ============ -->
+    <section id="setup-view" class="view">
+      <div class="toolbar">
+        <div class="field obedience" data-tip-title="Voter obedience" data-tip="The share of each party's voters who copy their party's how-to-vote card exactly.&#10;The rest still vote 1 for their party but number the remaining boxes in a random order.">
+          <label for="obedience">Voter obedience</label>
+          <input id="obedience" type="range" min="0" max="100" step="1">
+          <span class="num-wrap"><input id="obedience-num" type="number" min="0" max="100" step="1"><span>%</span></span>
+        </div>
+        <div class="field seed" data-tip-title="Random seed" data-tip="Leave blank for a fresh random result each run. Enter a number to make the random parts (disobedient voters and 'Other' ballots) repeatable.">
+          <label for="seed">Seed</label>
+          <input id="seed" type="text" inputmode="numeric" placeholder="random">
+        </div>
+        <div class="spacer"></div>
+        <button id="btn-example" class="ghost" data-tip="Reset the cards to the example scenario: Blue and Orange preference each other, Red and Green preference each other.">↺ Example</button>
+        <button id="btn-even" class="ghost" data-tip="Share 100% of the primary vote equally between the parties that are currently standing (Other becomes 0%).">⚖ Split evenly</button>
+        <button id="btn-run" class="primary big" data-tip="Generate every ballot paper from these settings, then animate the count round by round until a party passes 50%.">▶ Run the count</button>
+      </div>
+
+      <div class="primary-summary" data-tip-title="Primary vote" data-tip="First-preference (number 1) votes for each party. Whatever the four parties don't take is automatically given to the grey 'Other' card.">
+        <div class="summary-label">Primary vote</div>
+        <div id="primary-bar" class="stackbar"></div>
+        <div id="primary-status" class="primary-status"></div>
+      </div>
+
+      <div id="cards" class="cards"></div>
+    </section>
+
+    <!-- ============ COUNT ============ -->
+    <section id="count-view" class="view" hidden>
+      <div class="toolbar count-toolbar">
+        <button id="btn-back" class="ghost" data-tip="Return to the how-to-vote cards to change the scenario. This count stays available until you run another.">← Edit setup</button>
+        <div class="playback">
+          <button id="btn-restart" class="icon" data-tip="Restart the count from the first-preference count.">⏮</button>
+          <button id="btn-prev" class="icon" data-tip="Step back one count.">◀</button>
+          <button id="btn-play" class="icon play" data-tip="Play / pause automatic counting.">⏸</button>
+          <button id="btn-next" class="icon" data-tip="Step forward one count (distributes the next excluded party's ballots).">▶</button>
+          <button id="btn-end" class="icon" data-tip="Jump straight to the final result.">⏭</button>
+          <label class="speed" data-tip="Animation speed. Saved as your default in Settings.">Speed
+            <select id="speed">
+              <option value="0.5">0.5×</option>
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
+        </div>
+        <div id="round-dots" class="round-dots" data-tip="Each dot is one count. Click a dot to jump to it."></div>
+      </div>
+
+      <div class="count-header">
+        <div>
+          <h2 id="count-title">Count</h2>
+          <div id="count-meta" class="count-meta"></div>
+        </div>
+        <div id="winner-banner" class="winner-banner" hidden></div>
+      </div>
+
+      <div id="narration" class="narration" aria-live="polite"></div>
+
+      <div class="chart-wrap">
+        <div class="chart-axis" id="chart-axis"></div>
+        <div id="chart" class="chart"></div>
+        <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+      </div>
+
+      <div class="legend">
+        <span data-tip="A solid block is votes from voters who numbered the ballot exactly as their party's how-to-vote card said."><i class="sw solid"></i> Followed the how-to-vote card</span>
+        <span data-tip="A striped block is votes whose preferences were random: disobedient voters, plus all 'Other' voters (who have no card)."><i class="sw striped"></i> Random preferences (ignored card / Other)</span>
+        <span data-tip="The colour of every block is the party that voter gave their number 1 to, so you can see where each party's tally came from."><i class="sw multi"></i> Colour = voter's first preference</span>
+        <span data-tip="A candidate needs more than half of the votes still in the count (an absolute majority) to win."><i class="sw majority"></i> 50% absolute majority</span>
+      </div>
+
+      <div id="save-offer" class="save-offer" hidden>
+        <div class="save-text">
+          <strong>Save this simulation?</strong>
+          <span>Stores every parameter and the full count in this browser so you can replay it from History.</span>
+        </div>
+        <input id="save-name" type="text" maxlength="80" data-tip="A name for this saved simulation. You can rename it later in History.">
+        <button id="btn-save" class="primary" data-tip="Save to History (stored in this browser's local storage).">💾 Save to history</button>
+        <button id="btn-save-dismiss" class="ghost icon" data-tip="Don't save this run.">✕</button>
+      </div>
+
+      <details class="dop" open>
+        <summary data-tip="The full distribution of preferences, in the style the Australian Electoral Commission publishes: each column is one count.">Distribution of preferences</summary>
+        <div id="dop-table" class="dop-table"></div>
+      </details>
+    </section>
+  </main>
+
+  <!-- ============ DIALOGS ============ -->
+  <dialog id="settings-dialog" class="dialog">
+    <form method="dialog" id="settings-form">
+      <header><h2>⚙️ Settings</h2><button value="cancel" class="ghost icon" data-tip="Close without saving.">✕</button></header>
+      <p class="muted">Saved in this browser's local storage.</p>
+      <fieldset>
+        <legend data-tip="Rename the parties. The colours stay the same; the names are used everywhere in the app.">Party names (aliases)</legend>
+        <div id="alias-fields" class="alias-fields"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Simulation</legend>
+        <label class="row-field" data-tip="How many formal ballot papers to simulate. A typical federal division has roughly 100,000–120,000 enrolled voters.">
+          <span>Electorate size (ballots)</span>
+          <input id="set-voters" type="number" min="100" max="2000000" step="100">
+        </label>
+        <label class="row-field" data-tip="Default animation speed for new counts.">
+          <span>Default speed</span>
+          <select id="set-speed">
+            <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
+          </select>
+        </label>
+        <label class="row-field check" data-tip="When on, the count plays forward automatically. When off, step through each count with the ▶ button.">
+          <input id="set-autoplay" type="checkbox"><span>Auto-play counts</span>
+        </label>
+        <label class="row-field check" data-tip="The AEC keeps distributing preferences until only two candidates remain (the 'two-candidate-preferred' count), even after someone has passed 50%. Turn this on to do the same. The winner is still the first party past 50%.">
+          <input id="set-tcp" type="checkbox"><span>Continue to two-candidate-preferred after a winner</span>
+        </label>
+      </fieldset>
+      <footer>
+        <button type="button" id="btn-settings-reset" class="ghost" data-tip="Restore the default names and options.">Reset defaults</button>
+        <div class="spacer"></div>
+        <button value="cancel" class="ghost">Cancel</button>
+        <button value="save" id="btn-settings-save" class="primary" data-tip="Save these settings to this browser.">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="history-dialog" class="dialog wide">
+    <header>
+      <h2>🕘 Saved simulations</h2>
+      <div class="spacer"></div>
+      <button id="btn-export" class="ghost" data-tip="Download all saved simulations as a JSON file (for backup or sharing).">⬇ Export</button>
+      <label class="button ghost" data-tip="Load simulations from a previously exported JSON file. They are added to your history.">⬆ Import<input id="import-file" type="file" accept="application/json,.json" hidden></label>
+      <button id="btn-history-close" class="ghost icon" data-tip="Close history.">✕</button>
+    </header>
+    <div id="history-list" class="history-list"></div>
+  </dialog>
+
+  <dialog id="about-dialog" class="dialog">
+    <header><h2>ℹ️ How Australian preferential voting works</h2><button id="btn-about-close" class="ghost icon" data-tip="Close.">✕</button></header>
+    <div class="about">
+      <p>Members of the Australian <strong>House of Representatives</strong> are elected one per electorate (division) using <strong>full preferential voting</strong> — a form of instant-runoff voting.</p>
+      <ol>
+        <li><strong>Number every box.</strong> Voters write 1 next to their favourite candidate, 2 next to their next choice, and so on until every box is numbered.</li>
+        <li><strong>First preferences are counted.</strong> These are the <em>primary votes</em>.</li>
+        <li><strong>Absolute majority wins.</strong> If a candidate has more than 50% of the formal votes, they are elected.</li>
+        <li><strong>Otherwise, exclude the lowest.</strong> The candidate with the fewest votes is excluded and each of their ballot papers is passed, at full value, to the next continuing candidate the voter numbered.</li>
+        <li><strong>Repeat</strong> until someone has more than 50%.</li>
+      </ol>
+      <h3>How-to-vote cards</h3>
+      <p>Parties hand out <strong>how-to-vote cards</strong> outside polling places showing supporters how to number the ballot. They are only advice: voters can number the boxes however they like. Because preferences decide many seats, parties often do <em>preference deals</em> — two like-minded parties ranking each other second.</p>
+      <h3>In this simulator</h3>
+      <ul>
+        <li>Each coloured card is a party's how-to-vote card. Its own party is always number 1; drag the others to set the order.</li>
+        <li><strong>Voter obedience</strong> is the share of each party's voters who follow the card exactly. The rest vote 1 for their party and number the others randomly.</li>
+        <li><strong>Other</strong> stands for all minor parties and independents combined. It has no card: its voters' preferences are random, and it is distributed first, before the four main parties.</li>
+        <li>A party with 0% primary vote is treated as not standing.</li>
+        <li>Each bar is coloured by where its votes <em>started</em>, so you can watch preferences flow between parties.</li>
+        <li>Ties for last place are broken by countback to earlier counts, then by lot — similar to the AEC's rules.</li>
+      </ul>
+      <p class="muted">The Senate uses a different, proportional system (quotas and optional preferences) that is not modelled here.</p>
+    </div>
+  </dialog>
+
+  <div id="tooltip" class="tooltip" role="tooltip"></div>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/tooltip.js"></script>
+  <script src="js/playback.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "aus-election-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser-based Australian preferential voting and how-to-vote card simulator",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python3 -m http.server 8080"
+  }
+}
