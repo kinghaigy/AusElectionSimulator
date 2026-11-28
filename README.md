@@ -1,5 +1,7 @@
 # Preference Flow — Australian Election Simulator
 
+**Live:** https://kinghaigy.github.io/AusElectionSimulator/
+
 A browser-only simulator of how preferences flow in an Australian House of Representatives seat
 (full preferential / instant-runoff voting), driven by each party's **how-to-vote card**.
 
